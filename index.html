@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    
+    <!-- 1. CORREÇÃO CRÍTICA DE RESPONSIVIDADE -->
+    <!-- O atributo 'user-scalable=no' impede que o celular dê zoom e quebre o layout -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Mystic Tarot X">
+    <meta name="theme-color" content="#000000">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700&family=Lato:wght@300;400&display=swap" rel="stylesheet">
+
+    <style>
+        /* RESET BÁSICO */
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* Impede rolagem */
+            background-color: #000;
+            font-family: 'Lato', sans-serif;
+            color: #e0e0e0;
+            user-select: none; /* Impede seleção de texto */
+            -webkit-user-select: none;
+        }
+
+        /* CANVAS 3D */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            background: radial-gradient(circle at center, #2a0e38 0%, #000000 100%);
+        }
+
+        /* UI LAYER */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none; /* Permite clicar no 3D através da UI */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 15px; /* Reduzi padding para mobile */
+        }
+
+        /* CABEÇALHO RESPONSIVO */
+        header {
+            text-align: center;
+            margin-top: 10px;
+            pointer-events: auto;
+        }
+
+        h1 {
+            font-family: 'Cinzel Decorative', cursive;
+            margin: 0;
+            font-size: 8vw; /* Tamanho baseado na largura da tela */
+            color: #D4AF37;
+            text-shadow: 0 0 10px rgba(212, 175, 55, 0.5);
+            line-height: 1.1;
+        }
+
+        .subtitle {
+            font-size: 3vw;
+            color: #bfaee3;
+            margin-top: 5px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        /* INSTRUÇÕES */
+        #gesture-feedback {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            width: 90%;
+        }
+        
+        .gesture-icon {
+            font-size: 10vw; /* Responsivo */
+            margin-bottom: 10px;
+            filter: drop-shadow(0 0 10px #D4AF37);
+        }
+
+        .instruction-text {
+            font-family: 'Cinzel Decorative', cursive;
+            font-size: 4vw;
+            color: #FEE180;
+            background: rgba(0,0,0,0.7);
+            padding: 8px 16px;
+            border: 1px solid #D4AF37;
+            display: inline-block;
+        }
+
+        /* RESULTADO */
+        #reading-display {
+            position: absolute;
+            bottom: 10%;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            width: 90%;
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid #D4AF37;
+            padding: 20px;
+            text-align: center;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.2);
+            opacity: 0;
+            transition: opacity 0.5s, transform 0.5s;
+            pointer-events: none;
+        }
+
+        #reading-display.active {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        #card-name {
+            font-family: 'Cinzel Decorative', cursive;
+            font-size: 5vw;
+            color: #D4AF37;
+            margin: 0 0 10px 0;
+        }
+
+        #card-meaning {
+            font-size: 3.5vw;
+            color: #ccc;
+            line-height: 1.4;
+            margin: 0;
+        }
+
+        /* TELA DE INÍCIO */
+        #start-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 9999; /* Máxima prioridade */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        /* BOTÃO DE INÍCIO */
+        #start-btn {
+            background: #D4AF37;
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-family: 'Cinzel Decorative', cursive;
+            font-size: 6vw;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0 15px rgba(212, 175, 55, 0.5);
+            border-radius: 4px;
+            pointer-events: auto;
+            margin-top: 20px;
+            opacity: 0.3;
+            pointer-events: none;
+        }
+        #start-btn.ready {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* BOTÃO DE TESTE DE PERMISSÃO (DEBUG) */
+        #debug-cam-btn {
+            margin-top: 20px;
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            padding: 10px 20px;
+            font-size: 3vw;
+            cursor: pointer;
+            display: none; /* Só aparece se necessário */
+        }
+
+        /* ÍCONE DE STATUS */
+        #cam-indicator {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 15px;
+            height: 15px;
+            background: red;
+            border-radius: 50%;
+            box-shadow: 0 0 5px red;
+            z-index: 20;
+        }
+        #cam-indicator.on {
+            background: #0f0;
+            box-shadow: 0 0 5px #0f0;
+        }
+
+        #video-element { display: none; }
+
+        @media (min-width: 768px) {
+            h1 { font-size: 3rem; }
+            .subtitle { font-size: 1rem; }
+            .instruction-text { font-size: 1.2rem; }
+            #card-name { font-size: 2rem; }
+            #card-meaning { font-size: 1.1rem; }
+            #start-btn { font-size: 1.5rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- OVERLAY INICIAL -->
+    <div id="start-overlay">
+        <h1 style="color:#D4AF37; font-size: 10vw; margin-bottom: 10px; text-align:center;">MYSTIC TAROT X</h1>
+        <p id="load-status" style="color: #888; font-size: 4vw;">Carregando recursos...</p>
+        <button id="start-btn" disabled>INICIAR LEITURA</button>
+        <!-- Botão de Debug para forçar permissão -->
+        <button id="debug-cam-btn">Testar Câmera</button>
+    </div>
+
+    <!-- INTERFACE -->
+    <div id="ui-layer">
+        <header>
+            <h1>Mystic Tarot X</h1>
+            <p class="subtitle">Divination Experience</p>
+        </header>
+        
+        <div id="cam-indicator"></div>
+
+        <div id="gesture-feedback">
+            <div class="gesture-icon">✋</div>
+            <div class="instruction-text" id="instruction-label">Mova a mão</div>
+        </div>
+
+        <div id="reading-display">
+            <h2 id="card-name">Nome da Carta</h2>
+            <p id="card-meaning">Significado...</p>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+    <video id="video-element" playsinline></video>
+
+    <!-- SCRIPT LOADER -->
+    <script>
+        // Carregador robusto de scripts
+        const libs = [
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js',
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/postprocessing/EffectComposer.js',
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/postprocessing/RenderPass.js',
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/postprocessing/ShaderPass.js',
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/shaders/CopyShader.js',
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/shaders/LuminosityHighPassShader.js',
+            'https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/postprocessing/UnrealBloomPass.js',
+            'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js',
+            'https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js',
+            'https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js',
+            'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js'
+        ];
+
+        let loadedCount = 0;
+        
+        function loadScript(src) {
+            const script = document.createElement('script');
+            script.src = src;
+            script.onload = () => {
+                loadedCount++;
+                document.getElementById('load-status').innerText = `Carregando ${loadedCount}/${libs.length}...`;
+                if(loadedCount === libs.length) initApp();
+            };
+            script.onerror = () => {
+                alert("Erro crítico ao baixar biblioteca. Verifique sua internet.");
+            };
+            document.body.appendChild(script);
+        }
+
+        // Iniciar carregamento
+        libs.forEach(loadScript);
+    </script>
+
+    <!-- LÓGICA PRINCIPAL -->
+    <script>
+        function initApp() {
+            const btn = document.getElementById('start-btn');
+            const debugBtn = document.getElementById('debug-cam-btn');
+            const status = document.getElementById('load-status');
+            
+            status.innerText = "Pronto.";
+            btn.classList.add('ready');
+            btn.disabled = false;
+            
+            // Habilitar botão de debug caso o normal falhe
+            debugBtn.style.display = "block";
+
+            // --- CONFIGURAÇÃO DE IDIOMA ---
+            const isPt = navigator.language.startsWith('pt');
+            const txt = isPt ? { start: "INICIAR", move: "Deslize p/ Esq.", select: "Feche o Punho", reset: "Abra a Mão" } 
+                               : { start: "START", move: "Swipe Left", select: "Make a Fist", reset: "Open Hand" };
+            
+            btn.innerText = txt.start;
+
+            // --- THREE.JS SETUP ---
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.02);
+            const camera = new THREE.PerspectiveCamera(50, window.innerWidth/window.innerHeight, 0.1, 100);
+            camera.position.set(0,0,14);
+            const renderer = new THREE.WebGLRenderer({antialias:true});
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(renderer.domElement);
+
+            // Post Processing (Simples para performance)
+            const composer = new THREE.EffectComposer(renderer);
+            composer.addPass(new THREE.RenderPass(scene, camera));
+            const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth,window.innerHeight), 1.5, 0.4, 0.85);
+            composer.addPass(bloom);
+
+            // Luzes
+            scene.add(new THREE.AmbientLight(0x404040, 2));
+            const pLight = new THREE.PointLight(0xD4AF37, 2, 20);
+            pLight.position.set(2,2,5);
+            scene.add(pLight);
+
+            // Textura Procedural
+            function createCard(name, id) {
+                const c = document.createElement('canvas'); c.width=512; c.height=800;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle="#000"; ctx.fillRect(0,0,512,800);
+                ctx.strokeStyle="#D4AF37"; ctx.lineWidth=10; ctx.strokeRect(10,10,492,780);
+                ctx.fillStyle="#D4AF37"; ctx.font="bold 40px serif"; ctx.textAlign="center"; ctx.fillText(name,256,700);
+                ctx.fillStyle="#333"; ctx.font="30px serif"; ctx.fillText(id,256,650);
+                // Arte
+                ctx.beginPath(); ctx.arc(256,350, 100, 0, Math.PI*2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(256,250); ctx.lineTo(256,450); ctx.stroke();
+                return new THREE.CanvasTexture(c);
+            }
+
+            const deckData = [
+                {id:0, n:"O Louco", m:"Início"}, {id:1, n:"O Mago", m:"Ação"}, {id:2, n:"Sacerdotisa", m:"Intuição"}, {id:3, n:"Imperatriz", m:"Natureza"}, {id:4, n:"Imperador", m:"Poder"}, 
+                {id:5, n:"Hierofante", m:"Tradição"}, {id:6, n:"Enamorados", m:"Escolha"}, {id:7, n:"Carro", m:"Vontade"}, {id:8, n:"Força", m:"Coragem"}, {id:9, n:"Eremita", m:"Busca"}, 
+                {id:10, n:"Roda", m:"Destino"}, {id:11, n:"Justiça", m:"Lei"}, {id:12, n:"Pendurado", m:"Pausa"}, {id:13, n:"Morte", m:"Mudança"}, {id:14, n:"Temperança", m:"Equilíbrio"}, 
+                {id:15, n:"Diabo", m:"Sombra"}, {id:16, n:"Torre", m:"Caos"}, {id:17, n:"Estrela", m:"Esperança"}, {id:18, n:"Lua", m:"Ilusão"}, {id:19, n:"Sol", m:"Sucesso"}, 
+                {id:20, n:"Julgamento", m:"Renascer"}, {id:21, n:"Mundo", m:"Conclusão"}
+            ].sort(()=>Math.random()-0.5);
+
+            const cards = [];
+            deckData.forEach((d,i) => {
+                const mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.5,2.4,0.05),
+                    [
+                        new THREE.MeshStandardMaterial({color:0xD4AF37}), // bordas
+                        new THREE.MeshStandardMaterial({color:0xD4AF37}),
+                        new THREE.MeshStandardMaterial({color:0xD4AF37}),
+                        new THREE.MeshStandardMaterial({color:0xD4AF37}),
+                        new THREE.MeshStandardMaterial({map:createCard(d.n, d.id)}), // frente
+                        new THREE.MeshStandardMaterial({color:0x111111}) // costas
+                    ]
+                );
+                mesh.position.set(0, i*0.05, 0);
+                mesh.userData = d;
+                scene.add(mesh);
+                cards.push(mesh);
+            });
+
+            // Variáveis de Controle
+            let handX = window.innerWidth/2, handY = window.innerHeight/2;
+            let isFist = false, isHand = false;
+            let state = "IDLE"; // IDLE, WHEEL, SELECTED
+            let selectedIdx = -1;
+
+            // Mouse Fallback
+            window.addEventListener('mousemove', e => { handX=e.clientX; handY=e.clientY; isHand=true; });
+            window.addEventListener('mousedown', () => isFist = true);
+            window.addEventListener('mouseup', () => isFist = false);
+
+            // Render Loop
+            function animate() {
+                requestAnimationFrame(animate);
+                
+                // Lógica das Cartas
+                cards.forEach((c, i) => {
+                    if (state === "SELECTED") {
+                        if (i === selectedIdx) {
+                            c.position.lerp(new THREE.Vector3(0,0,3),0.1);
+                            c.rotation.set(0,0,0);
+                            c.scale.setScalar(1.6);
+                        } else {
+                            c.position.z = -20;
+                        }
+                    } else if (state === "WHEEL") {
+                        const angle = (handX/window.innerWidth)*Math.PI + (i-cards.length/2)*0.25;
+                        c.position.x = Math.sin(angle)*5;
+                        c.position.y = Math.cos(angle)*2;
+                        c.position.z = Math.cos(angle)*1;
+                        c.rotation.y = -angle;
+                        c.scale.setScalar(1);
+                    } else {
+                        c.position.x = 0; c.position.y = i*0.05; c.position.z = 0;
+                        c.rotation.y = Math.sin(Date.now()*0.001)*0.2;
+                    }
+                });
+
+                // Gestos
+                if (state === "IDLE" && handX < window.innerWidth*0.2) {
+                    state = "WHEEL";
+                    document.getElementById('instruction-label').innerText = txt.select;
+                    document.getElementById('gesture-feedback').style.opacity = 1;
+                }
+                
+                if (isFist && state === "WHEEL") {
+                    state = "SELECTED";
+                    // Achar carta central
+                    let closest = 0; let minD=999;
+                    cards.forEach((c,i) => { const d=Math.abs(c.position.x); if(d<minD){minD=d;closest=i;} });
+                    selectedIdx = closest;
+                    
+                    document.getElementById('card-name').innerText = cards[closest].userData.n;
+                    document.getElementById('card-meaning').innerText = cards[closest].userData.m;
+                    document.getElementById('reading-display').classList.add('active');
+                    document.getElementById('instruction-label').innerText = txt.reset;
+                }
+
+                if (!isFist && state === "SELECTED") {
+                    state = "WHEEL";
+                    document.getElementById('reading-display').classList.remove('active');
+                    document.getElementById('instruction-label').innerText = txt.select;
+                }
+
+                composer.render();
+            }
+            animate();
+
+            // --- LÓGICA DE CÂMERA ---
+            const video = document.getElementById('video-element');
+            const camIndicator = document.getElementById('cam-indicator');
+
+            function onResults(res) {
+                if(res.multiHandLandmarks && res.multiHandLandmarks.length>0) {
+                    isHand = true;
+                    const lm = res.multiHandLandmarks[0];
+                    handX = lm[0].x * window.innerWidth;
+                    handY = lm[0].y * window.innerHeight;
+                    
+                    // Fist simples: pontas dos dedos perto do pulso
+                    const wrist = lm[0];
+                    const tips = [8,12,16,20];
+                    let folded = 0;
+                    tips.forEach(t => {
+                        const d = Math.hypot(lm[t].x-wrist.x, lm[t].y-wrist.y);
+                        if(d < 0.1) folded++;
+                    });
+                    isFist = folded >= 2; // Sensível
+                }
+            }
+
+            // Configurar MediaPipe
+            const hands = new Hands({locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+            hands.setOptions({maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.5, minTrackingConfidence:0.5});
+            hands.onResults(onResults);
+
+            // Função de Início com PERMISSÃO FORÇADA
+            async function startCamera() {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode:'user' } });
+                    video.srcObject = stream;
+                    video.play();
+                    
+                    async function loop() {
+                        await hands.send({image: video});
+                        requestAnimationFrame(loop);
+                    }
+                    loop();
+                    
+                    camIndicator.classList.add('on');
+                    document.getElementById('start-overlay').style.opacity = 0;
+                    setTimeout(()=>document.getElementById('start-overlay').remove(), 1000);
+                } catch(e) {
+                    alert("ERRO DE CÂMERA: " + e.message + "\n\nO site funcionará com o MOUSE.");
+                    // Fallback para mouse é automático nos listeners de window
+                    document.getElementById('start-overlay').style.opacity = 0;
+                    setTimeout(()=>document.getElementById('start-overlay').remove(), 1000);
+                }
+            }
+
+            btn.addEventListener('click', startCamera);
+            
+            // Botão de Debug
+            debugBtn.addEventListener('click', () => {
+                alert("Se este alerta apareceu, o JavaScript está funcionando. Se a câmera não pediu permissão, é porque o site não está em HTTPS ou seu navegador bloqueou.");
+            });
+
+            // Resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth/window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+    </script>
+</body>
+</html>
